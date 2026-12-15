@@ -3,7 +3,7 @@
 
 require "set"
 
-require "bunny/consumer_work_pool"
+require "bunny/lazy_consumer_work_pool"
 
 require "bunny/exchange"
 require "bunny/queue"
@@ -315,7 +315,7 @@ module Bunny
         raise "Channel id #{@id} has been reassigned to another channel"
       end
 
-      @work_pool = ConsumerWorkPool.new(@work_pool.size, @work_pool.abort_on_exception)
+      @work_pool = @work_pool.fresh
       @work_pool.start
 
       open
@@ -1993,7 +1993,7 @@ module Bunny
     # @api private
     def maybe_reinitialize_consumer_pool!
       unless @consumers.empty?
-        @work_pool = ConsumerWorkPool.new(@work_pool.size, @work_pool.abort_on_exception)
+        @work_pool = @work_pool.fresh
         @work_pool.start
       end
     end

@@ -389,8 +389,11 @@ module Bunny
     # thread until the response is received and the channel is guaranteed to be
     # opened (this operation is very fast and inexpensive).
     #
+    # @param consumer_pool_idle_timeout [Numeric, nil] Retire idle consumer threads after this many seconds.
+    #   By default the threads stay alive until cancellation.
     # @return [Bunny::Channel] Newly opened channel
-    def create_channel(n = nil, consumer_pool_size = 1, consumer_pool_abort_on_exception = false, consumer_pool_shutdown_timeout = 60)
+    def create_channel(n = nil, consumer_pool_size = 1, consumer_pool_abort_on_exception = false,
+                       consumer_pool_shutdown_timeout = 60, consumer_pool_idle_timeout: nil)
       raise ArgumentError, "channel number 0 is reserved in the protocol and cannot be used" if 0 == n
       raise ConnectionAlreadyClosed if manually_closed?
       raise RuntimeError, "this connection is not open. Was Bunny::Session#start invoked? Is automatic recovery enabled?" if !connected?
@@ -399,10 +402,11 @@ module Bunny
         if n && (ch = @channels[n])
           ch
         else
-          work_pool = ConsumerWorkPool.new(consumer_pool_size || 1, consumer_pool_abort_on_exception, consumer_pool_shutdown_timeout)
-          ch = Bunny::Channel.new(self, n, {
-            work_pool: work_pool
-          })
+          work_pool = ConsumerWorkPool.build(
+            consumer_pool_size || 1, consumer_pool_abort_on_exception, consumer_pool_shutdown_timeout,
+            idle_timeout: consumer_pool_idle_timeout
+          )
+          ch = Bunny::Channel.new(self, n, work_pool: work_pool)
           ch.open
           ch
         end

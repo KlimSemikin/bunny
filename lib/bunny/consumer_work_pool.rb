@@ -17,6 +17,12 @@ module Bunny
     attr_reader :size
     attr_reader :abort_on_exception
 
+    def self.build(*args, idle_timeout: nil)
+      return new(*args) unless idle_timeout
+
+      LazyConsumerWorkPool.new(*args, idle_timeout: idle_timeout)
+    end
+
     def initialize(size = 1, abort_on_exception = false, shutdown_timeout = 60)
       @size  = size
       @abort_on_exception = abort_on_exception
@@ -28,6 +34,9 @@ module Bunny
       @running = false
     end
 
+    def fresh
+      ConsumerWorkPool.build(@size, @abort_on_exception, @shutdown_timeout, idle_timeout: @idle_timeout)
+    end
 
     def submit(callable = nil, &block)
       @queue.push(callable || block)
@@ -98,19 +107,18 @@ module Bunny
 
     protected
 
+    def dispatch(callable)
+      callable.call
+    rescue ::StandardError => e
+      $stderr.puts e.class.name
+      $stderr.puts e.message
+    end
+
     def run_loop
       catch(:terminate) do
         loop do
           Thread.stop if @paused
-          callable = @queue.pop
-
-          begin
-            callable.call
-          rescue ::StandardError => e
-            # TODO: use connection logger
-            $stderr.puts e.class.name
-            $stderr.puts e.message
-          end
+          dispatch(@queue.pop)
         end
       end
 
